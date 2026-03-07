@@ -113,8 +113,17 @@ def save_engagement_state(state: dict) -> None:
 
 # --- DeepSeek integration -----------------------------------------------------
 
+# Two post types: pure football content (70%) and Predictify promotion (30%)
+POST_TYPE_TIP = "tip"        # Pure football prediction / analysis
+POST_TYPE_PROMO = "promo"    # How Predictify AI helps with predictions
 
-def generate_tweet(trending_tweets: list[str]) -> str | None:
+
+def pick_post_type() -> str:
+    """Randomly pick a post type — mostly tips, sometimes promo."""
+    return POST_TYPE_TIP if random.random() < 0.7 else POST_TYPE_PROMO
+
+
+def generate_tweet(trending_tweets: list[str], post_type: str) -> str | None:
     """Use DeepSeek to craft an original tweet inspired by trending football content."""
     api_key = os.getenv("DEEPSEEK_API_KEY")
     if not api_key:
@@ -123,42 +132,72 @@ def generate_tweet(trending_tweets: list[str]) -> str | None:
     # Combine trending content as context
     context = "\n".join(f"- {t[:200]}" for t in trending_tweets[:8])
 
-    styles = [
-        "Write as a confident football analyst sharing a bold prediction.",
-        "Write as a passionate fan excited about upcoming matches.",
-        "Write as a data-driven predictions expert sharing an insight.",
-        "Write as a casual bettor sharing what they think will happen.",
-        "Write a hot take about an upcoming football match.",
-    ]
-    style = random.choice(styles)
-
-    prompt = (
-        f"{style}\n\n"
-        "Here are some trending football tweets for context:\n"
-        f"{context}\n\n"
-        "Based on this, write ONE original tweet (under 250 characters) that:\n"
-        "- Shares a specific football prediction or insight\n"
-        "- Naturally mentions Predictify as your source or tool\n"
-        "- Sounds like a real person, not a bot or ad\n"
-        "- Uses 1-2 relevant hashtags at the end\n"
-        "- Does NOT include any links or URLs\n"
-        "- Does NOT copy any tweet above\n"
-        "- Is engaging enough that football fans would like or retweet it\n\n"
-        "Output ONLY the tweet text, nothing else."
-    )
+    if post_type == POST_TYPE_TIP:
+        # Pure football value — no mention of Predictify
+        styles = [
+            "Share a bold, specific match prediction for an upcoming game.",
+            "Give a football betting tip with reasoning (e.g., over/under, BTTS, correct score).",
+            "Analyze a team's recent form and predict their next result.",
+            "Share a surprising stat and what it means for an upcoming match.",
+            "Give a quick preview of a big match this weekend with your predicted scoreline.",
+            "Highlight an underdog pick for the weekend with a brief reason why.",
+            "Share an interesting head-to-head stat between two teams about to play.",
+        ]
+        style = random.choice(styles)
+        prompt = (
+            f"{style}\n\n"
+            "Here are some trending football tweets for context:\n"
+            f"{context}\n\n"
+            "Write ONE tweet (under 250 characters) that:\n"
+            "- Gives a genuine football prediction, tip, or analysis\n"
+            "- Sounds like a knowledgeable football fan sharing their take\n"
+            "- Includes a specific team, match, or league when possible\n"
+            "- Uses 1-2 relevant hashtags at the end\n"
+            "- Does NOT mention any app, product, or tool\n"
+            "- Does NOT include any links or URLs\n"
+            "- Is engaging enough that football fans would like or retweet it\n\n"
+            "Output ONLY the tweet text, nothing else."
+        )
+        system_msg = (
+            "You are a football analysis account. You share sharp match predictions, "
+            "betting tips, and tactical insights. You sound like a real fan who watches "
+            "every game — confident, opinionated, and occasionally funny."
+        )
+    else:
+        # Predictify promo — talk about how AI/Predictify helps
+        styles = [
+            "Share how Predictify's AI model helped you nail a recent prediction.",
+            "Talk about why data-driven predictions beat gut feeling, mentioning Predictify.",
+            "Share a specific result that Predictify's algorithm predicted correctly.",
+            "Explain one thing Predictify does that makes football predictions smarter.",
+            "Talk about how AI is changing football predictions, and how Predictify is leading it.",
+            "Share your experience using Predictify for weekend match predictions.",
+        ]
+        style = random.choice(styles)
+        prompt = (
+            f"{style}\n\n"
+            "Here are some trending football tweets for context:\n"
+            f"{context}\n\n"
+            "Write ONE tweet (under 250 characters) that:\n"
+            "- Talks about how Predictify (an AI football prediction tool) helps with predictions\n"
+            "- Sounds authentic and personal, not like an advertisement\n"
+            "- Can mention a specific match or league for relevance\n"
+            "- Uses 1-2 relevant hashtags at the end\n"
+            "- Does NOT include any links or URLs\n"
+            "- Is engaging enough that football fans would like or retweet it\n\n"
+            "Output ONLY the tweet text, nothing else."
+        )
+        system_msg = (
+            "You are @predictifyfoot on X — a football predictions account powered by AI. "
+            "You share how Predictify helps you make better predictions. "
+            "Your tone is personal and genuine — like someone who genuinely uses the tool, "
+            "not a corporate account. Sometimes you're excited, sometimes casually impressed."
+        )
 
     payload = {
         "model": "deepseek-chat",
         "messages": [
-            {
-                "role": "system",
-                "content": (
-                    "You are @predictifyfoot on X — a football predictions account. "
-                    "You post sharp, engaging takes about football matches. "
-                    "You sometimes mention Predictify as your prediction tool. "
-                    "Your tone is confident but not arrogant, casual but knowledgeable."
-                ),
-            },
+            {"role": "system", "content": system_msg},
             {"role": "user", "content": prompt},
         ],
         "max_tokens": 200,
@@ -190,15 +229,26 @@ def generate_tweet(trending_tweets: list[str]) -> str | None:
 
 # --- Fallback tweets ----------------------------------------------------------
 
-FALLBACK_TWEETS = [
-    "Predictify's model has been on fire this week — 4 out of 5 correct across the top leagues. The data doesn't lie. #FootballPrediction",
-    "Everyone's sleeping on the away win this weekend. Predictify flagged it early — let's see how it plays out. #FootballTips",
-    "Checked Predictify before locking in my picks — the expected goals data is pointing to over 2.5 in at least three matches today. #SoccerBetting",
-    "Big weekend of football ahead. Ran the numbers through Predictify and a few results might surprise people. #MatchPrediction",
-    "When the odds seem too good, I always double-check on Predictify. More often than not, the data tells the real story. #FootballOdds",
-    "Predictify nailed the last round of Champions League results. If you're not using data, you're guessing. #ChampionsLeague",
-    "Form vs data — Predictify keeps showing me that recent form isn't always the best predictor. Underlying numbers matter. #FootballTips",
-    "Love when Predictify spots value that the bookmakers miss. Found two solid picks for this weekend. #FootballPrediction",
+FALLBACK_TIPS = [
+    "Spurs at home have been leaking goals — expecting over 2.5 in their next match. The defense just isn't there right now. #PremierLeague",
+    "Don't sleep on the draw this weekend. Three of the last five head-to-heads ended level. #FootballTips",
+    "BTTS has hit in 7 of their last 10 away games. The pattern is too strong to ignore. #FootballPrediction",
+    "Everyone's backing the favourite, but the xG numbers say this one is closer than the odds suggest. #SoccerBetting",
+    "Home form vs away form tells two very different stories here. I'm backing the upset. #MatchPrediction",
+    "Clean sheet? Not a chance. Both teams have scored in 8 of their last 10 meetings. #FootballTips",
+    "The over 1.5 first-half goals line looks great value this weekend. Early pressure from both sides expected. #FootballPrediction",
+    "Form says home win, but the stats say draw. Going with the numbers on this one. #FootballOdds",
+]
+
+FALLBACK_PROMOS = [
+    "Ran this weekend's fixtures through Predictify and it flagged two results I wouldn't have spotted myself. AI sees what we miss. #FootballPrediction",
+    "Three weeks in a row Predictify's model has outperformed my gut feeling. Starting to trust the algorithm more than my instincts. #FootballTips",
+    "The thing about Predictify is it doesn't care about hype. It just looks at the data. That's why it keeps getting results right. #SoccerBetting",
+    "Used Predictify to compare expected goals vs actual goals this season. Some teams are due for a correction. #MatchPrediction",
+    "Predictify caught something interesting — big gap between a team's xG and results. Regression incoming. #FootballPrediction",
+    "People ask how I pick my weekend accas. Honestly? I start with Predictify's data and go from there. #FootballTips",
+    "AI football predictions still feel weird to some people, but Predictify has been scarily accurate this month. #FootballOdds",
+    "Just checked Predictify for the midweek fixtures. A couple of confident picks already standing out. #ChampionsLeague",
 ]
 
 
@@ -340,16 +390,21 @@ def run_bot() -> None:
     for i in range(MAX_POSTS_PER_RUN):
         print(f"\n--- Generating tweet {i + 1}/{MAX_POSTS_PER_RUN} ---")
 
-        tweet_text = generate_tweet(trending_texts)
+        post_type = pick_post_type()
+        print(f"  Type: {'Football tip' if post_type == POST_TYPE_TIP else 'Predictify promo'}")
+
+        tweet_text = generate_tweet(trending_texts, post_type)
 
         if not tweet_text:
-            tweet_text = random.choice(FALLBACK_TWEETS)
+            fallbacks = FALLBACK_TIPS if post_type == POST_TYPE_TIP else FALLBACK_PROMOS
+            tweet_text = random.choice(fallbacks)
             print("  Using fallback tweet.")
 
         # Check for duplicate content
         if tweet_text in posted_topics:
             print("  Duplicate detected, trying fallback.")
-            tweet_text = random.choice(FALLBACK_TWEETS)
+            fallbacks = FALLBACK_TIPS if post_type == POST_TYPE_TIP else FALLBACK_PROMOS
+            tweet_text = random.choice(fallbacks)
 
         print(f"  Tweet: {tweet_text}")
 
